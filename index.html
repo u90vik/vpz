@@ -2,477 +2,239 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>С Днём Рождения! Прогулка по зомби-улице</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>С Днём Рождения! (Стиль Inside)</title>
     <style>
-        body {
-            margin: 0;
-            background: #0d0d1a;
-            color: #fff;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            overflow: hidden;
-            user-select: none;
-        }
+        body { margin: 0; overflow: hidden; background: #11151c; font-family: 'Segoe UI', sans-serif; color: #cfd8dc; user-select: none; }
         #hud {
-            position: absolute;
-            top: 15px;
-            left: 50%;
-            transform: translateX(-50%);
-            display: flex;
-            gap: 20px;
-            font-size: 18px;
-            font-weight: bold;
-            background: rgba(0, 0, 0, 0.7);
-            padding: 10px 22px;
-            border-radius: 25px;
-            border: 2px solid #e94560;
-            z-index: 10;
-            white-space: nowrap;
+            position: absolute; top: 20px; left: 25px; font-size: 16px; letter-spacing: 1px;
+            background: rgba(10, 14, 20, 0.75); padding: 10px 18px; border-left: 3px solid #b8292f;
         }
-        canvas {
-            display: block;
-            touch-action: none;
+        #controls-hint {
+            position: absolute; bottom: 20px; left: 25px; font-size: 14px; color: #78909c; letter-spacing: 1px;
         }
-        #mobile-controls {
-            position: absolute;
-            bottom: 20px;
-            left: 0;
-            width: 100%;
-            display: flex;
-            justify-content: space-between;
-            padding: 0 20px;
-            box-sizing: border-box;
-            z-index: 10;
+        #win-screen {
+            display: none; position: absolute; inset: 0; background: rgba(10, 14, 20, 0.92);
+            flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px;
         }
-        .btn-group {
-            display: flex;
-            gap: 15px;
-        }
-        .ctrl-btn {
-            width: 62px;
-            height: 62px;
-            background: rgba(255, 255, 255, 0.15);
-            border: 2px solid rgba(255, 255, 255, 0.4);
-            border-radius: 50%;
-            color: white;
-            font-size: 24px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            touch-action: manipulation;
-        }
-        .ctrl-btn:active {
-            background: rgba(233, 69, 96, 0.7);
+        #win-screen h1 { color: #ffd166; font-size: 36px; margin-bottom: 10px; }
+        #win-screen p { color: #eceff1; font-size: 20px; max-width: 600px; line-height: 1.5; }
+        #win-screen button {
+            margin-top: 25px; padding: 12px 28px; font-size: 16px; background: #b8292f; color: white;
+            border: none; cursor: pointer; letter-spacing: 1px;
         }
     </style>
 </head>
 <body>
-    <div id="hud">
-        <span id="hearts">❤️❤️❤️</span>
-        <span>🏁 Путь: <span id="progress">0</span>%</span>
-        <span>🧟 <span id="kills">0</span></span>
-    </div>
-    <canvas id="game"></canvas>
+    <div id="hud">ПУТЬ: <span id="progress">0</span>% &nbsp;|&nbsp; ЗОМБИ: <span id="kills">0</span></div>
+    <div id="controls-hint">A / D — Идти &nbsp;•&nbsp; ПРОБЕЛ — Прыжок &nbsp;•&nbsp; КЛИК / F — Выстрел</div>
 
-    <div id="mobile-controls">
-        <div class="btn-group">
-            <div class="ctrl-btn" id="btn-left">◀</div>
-            <div class="ctrl-btn" id="btn-right">▶</div>
-        </div>
-        <div class="btn-group">
-            <div class="ctrl-btn" id="btn-jump">▲</div>
-            <div class="ctrl-btn" id="btn-shoot">🔥</div>
-        </div>
+    <div id="win-screen">
+        <h1 id="win-title"></h1>
+        <p id="win-text"></p>
+        <button onclick="location.reload()">ПРОЙТИ ЕЩЁ РАЗ</button>
     </div>
 
+    <script src="https://unpkg.com"></script>
     <script>
-        const canvas = document.getElementById('game');
-        const ctx = canvas.getContext('2d');
+        if (typeof THREE === 'undefined') {
+            document.body.innerHTML = '<h2 style="padding:40px;color:#ff7675">Не удалось загрузить 3D-движок Three.js. Проверьте подключение к интернету.</h2>';
+            throw new Error('Three.js not loaded');
+        }
 
         // ==========================================
         // НАСТРОЙКИ ПОЗДРАВЛЕНИЯ И УРОВНЯ
         // ==========================================
         const FRIEND_NAME = "Дружище";
-        const CONGRATS_LINE_1 = "С Днём Рождения! 🎂🎉";
-        const CONGRATS_LINE_2 = "Ты прошёл через толпу зомби и добрался до праздника!";
-        const LEVEL_LENGTH = 2600;
+        const CONGRATS_TEXT = "С Днём Рождения! Ты прошёл сквозь туман и зомби прямо к празднику. Пусть в жизни всё будет по плечу!";
+        const LEVEL_END_X = 55; // Длина улицы
         // ==========================================
-        let groundY = 0;
-        function resize() {
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
-            groundY = canvas.height - 110;
+        const scene = new THREE.Scene();
+        const fogColor = 0x131820;
+        scene.background = new THREE.Color(fogColor);
+        scene.fog = new THREE.FogExp2(fogColor, 0.048);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 3.2, 13.5);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        // Холодный рассеянный свет и лунный свет с тенями
+        scene.add(new THREE.AmbientLight(0x3a4a5e, 0.9));
+        const moonLight = new THREE.DirectionalLight(0x90caf9, 0.8);
+        moonLight.position.set(-10, 22, 12);
+        moonLight.castShadow = true;
+        moonLight.shadow.mapSize.set(2048, 2048);
+        scene.add(moonLight);
+
+        // Дорога (асфальт)
+        const ground = new THREE.Mesh(
+            new THREE.BoxGeometry(140, 2, 14),
+            new THREE.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.9 })
+        );
+        ground.position.set(50, -1, 0);
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Герой (красная куртка в стиле Inside)
+        const player = new THREE.Group();
+        const body = new THREE.Mesh(
+            new THREE.BoxGeometry(0.55, 1.0, 0.35),
+            new THREE.MeshStandardMaterial({ color: 0xb8292f, roughness: 0.6 })
+        );
+        body.position.y = 0.8;
+        body.castShadow = true;
+        player.add(body);
+
+        const head = new THREE.Mesh(
+            new THREE.SphereGeometry(0.26, 16, 16),
+            new THREE.MeshStandardMaterial({ color: 0xd7ccc8 })
+        );
+        head.position.y = 1.55;
+        head.castShadow = true;
+        player.add(head);
+        scene.add(player);
+
+        // Окружение: дома в тумане, фонари и столбы на переднем плане
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x0d1117, roughness: 0.85 });
+        for (let x = -8; x < LEVEL_END_X + 20; x += 6) {
+            const h = 6 + Math.random() * 11;
+            const building = new THREE.Mesh(new THREE.BoxGeometry(4.8, h, 4), darkMat);
+            building.position.set(x, h / 2 - 0.5, -5.5 - Math.random() * 3);
+            scene.add(building);
+
+            if (Math.abs(x) % 12 === 0) {
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.6), darkMat);
+                pole.position.set(x, 2.3, -1.6);
+                scene.add(pole);
+
+                const spot = new THREE.SpotLight(0xffeaa7, 2.8, 15, Math.PI / 4, 0.6, 1);
+                spot.position.set(x, 4.5, -1.3);
+                spot.target.position.set(x, 0, 0);
+                spot.castShadow = true;
+                scene.add(spot, spot.target);
+            }
+
+            if (Math.abs(x) % 18 === 0) {
+                const fgPillar = new THREE.Mesh(new THREE.BoxGeometry(0.35, 9, 0.35), darkMat);
+                fgPillar.position.set(x + 2, 3.5, 5.2);
+                scene.add(fgPillar);
+            }
         }
-        window.addEventListener('resize', resize);
-        resize();
 
-        let gameOver = false;
-        let isWin = false;
-        let kills = 0;
-        let cameraX = 0;
+        // Финишный стол и тёплый золотой свет в конце улицы
+        const finishLight = new THREE.PointLight(0xffca28, 3.5, 12);
+        finishLight.position.set(LEVEL_END_X, 2.2, 0);
+        scene.add(finishLight);
 
-        const player = {
-            x: 120,
-            y: groundY - 45,
-            width: 36,
-            height: 45,
-            vy: 0,
-            speed: 5,
-            jumpPower: -13.5,
-            gravity: 0.65,
-            onGround: false,
-            dir: 1,
-            hp: 3,
-            invuln: 0
-        };
-
-        const bullets = [];
-        const zombies = [];
-        const particles = [];
-        const buildings = [];
-        const keys = {};
-
-        for (let bx = -200; bx < LEVEL_LENGTH + 800; bx += 220) {
-            buildings.push({
-                x: bx,
-                w: 150 + Math.random() * 50,
-                h: 140 + Math.random() * 140,
-                color: Math.random() > 0.5 ? '#1e272e' : '#2f3640'
-            });
-        }
+        const cake = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.65, 0.65, 0.5, 16),
+            new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0x664411 })
+        );
+        cake.position.set(LEVEL_END_X, 0.25, 0);
+        scene.add(cake);
+        const keys = {}, bullets = [], zombies = [];
+        let vy = 0, onGround = true, dir = 1, kills = 0, gameOver = false;
 
         window.addEventListener('keydown', e => {
             keys[e.code] = true;
-            if ((e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') && player.onGround) {
-                player.vy = player.jumpPower;
-                player.onGround = false;
-            }
-            if (e.code === 'Enter' || e.code === 'KeyF') shoot();
-            if (gameOver && e.code === 'Space') resetGame();
+            if (e.code === 'Space' && onGround && !gameOver) { vy = 0.23; onGround = false; }
+            if ((e.code === 'KeyF' || e.code === 'Enter') && !gameOver) shoot();
         });
         window.addEventListener('keyup', e => keys[e.code] = false);
-
-        canvas.addEventListener('mousedown', e => {
-            if (gameOver) {
-                resetGame();
-                return;
-            }
-            const screenPlayerX = player.x - cameraX;
-            player.dir = e.clientX >= screenPlayerX ? 1 : -1;
-            shoot();
-        });
-
-        function bindTouch(id, code, action) {
-            const el = document.getElementById(id);
-            el.addEventListener('touchstart', e => {
-                e.preventDefault();
-                if (code) keys[code] = true;
-                if (action) action();
-            });
-            el.addEventListener('touchend', e => {
-                e.preventDefault();
-                if (code) keys[code] = false;
-            });
-        }
-
-        bindTouch('btn-left', 'ArrowLeft');
-        bindTouch('btn-right', 'ArrowRight');
-        bindTouch('btn-jump', null, () => {
-            if (player.onGround) {
-                player.vy = player.jumpPower;
-                player.onGround = false;
-            }
-        });
-        bindTouch('btn-shoot', null, shoot);
+        window.addEventListener('mousedown', () => { if (!gameOver) shoot(); });
 
         function shoot() {
+            const b = new THREE.Mesh(
+                new THREE.SphereGeometry(0.1, 8, 8),
+                new THREE.MeshBasicMaterial({ color: 0xffd166 })
+            );
+            b.position.set(player.position.x + dir * 0.5, player.position.y + 0.9, 0);
+            b.userData = { vx: dir * 0.35 };
+            scene.add(b);
+            bullets.push(b);
+        }
+
+        setInterval(() => {
             if (gameOver) return;
-            bullets.push({
-                x: player.x + (player.dir * 22),
-                y: player.y + 20,
-                vx: player.dir * 13
-            });
-        }
-
-        function spawnZombie() {
-            if (gameOver) return;
-            const inFront = Math.random() < 0.75;
-            const spawnX = inFront
-                ? player.x + canvas.width * 0.7 + Math.random() * 150
-                : player.x - canvas.width * 0.5;
-
-            if (spawnX > 50 && spawnX < LEVEL_LENGTH - 150) {
-                zombies.push({
-                    x: spawnX,
-                    y: groundY - 45,
-                    speed: 1.6 + Math.random() * 1.4
-                });
+            const spawnX = player.position.x + 14 + Math.random() * 6;
+            if (spawnX < LEVEL_END_X - 3) {
+                const z = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.55, 1.5, 0.4),
+                    new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.9 })
+                );
+                z.position.set(spawnX, 0.75, 0);
+                z.castShadow = true;
+                z.userData = { speed: 0.035 + Math.random() * 0.025 };
+                scene.add(z);
+                zombies.push(z);
             }
-        }
-        setInterval(spawnZombie, 1200);
+        }, 1800);
 
-        function createFirework(x, y) {
-            const colors = ['#ff7675', '#ffeaa7', '#55efc4', '#74b9ff', '#fd79a8'];
-            for (let i = 0; i < 40; i++) {
-                const angle = Math.random() * Math.PI * 2;
-                const speed = 2 + Math.random() * 5;
-                particles.push({
-                    x, y,
-                    vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed,
-                    color: colors[Math.floor(Math.random() * colors.length)],
-                    life: 65
-                });
-            }
-        }
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
 
-        function updateHeartsHUD() {
-            document.getElementById('hearts').innerText = '❤️'.repeat(Math.max(0, player.hp)) + '🖤'.repeat(Math.max(0, 3 - player.hp));
-        }
+        function animate() {
+            requestAnimationFrame(animate);
+            if (gameOver) { renderer.render(scene, camera); return; }
 
-        function resetGame() {
-            gameOver = false;
-            isWin = false;
-            kills = 0;
-            player.x = 120;
-            player.y = groundY - 45;
-            player.vy = 0;
-            player.hp = 3;
-            player.invuln = 0;
-            cameraX = 0;
-            bullets.length = 0;
-            zombies.length = 0;
-            particles.length = 0;
-            document.getElementById('kills').innerText = '0';
-            document.getElementById('progress').innerText = '0';
-            updateHeartsHUD();
-        }
-        function update() {
-            for (let i = particles.length - 1; i >= 0; i--) {
-                const p = particles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.life--;
-                if (p.life <= 0) particles.splice(i, 1);
-            }
+            if (keys['KeyD'] || keys['ArrowRight']) { player.position.x += 0.095; dir = 1; }
+            if (keys['KeyA'] || keys['ArrowLeft']) { player.position.x -= 0.095; dir = -1; }
+            player.position.x = Math.max(-2, player.position.x);
 
-            if (gameOver) {
-                if (isWin && Math.random() < 0.08) {
-                    createFirework(Math.random() * canvas.width, Math.random() * canvas.height * 0.55);
-                }
-                return;
-            }
+            vy -= 0.012;
+            player.position.y += vy;
+            if (player.position.y <= 0) { player.position.y = 0; vy = 0; onGround = true; }
 
-            if (player.invuln > 0) player.invuln--;
+            document.getElementById('progress').innerText = Math.min(100, Math.max(0, Math.floor((player.position.x / LEVEL_END_X) * 100)));
 
-            if (keys['ArrowLeft'] || keys['KeyA']) {
-                player.x -= player.speed;
-                player.dir = -1;
-            }
-            if (keys['ArrowRight'] || keys['KeyD']) {
-                player.x += player.speed;
-                player.dir = 1;
-            }
-
-            player.x = Math.max(40, Math.min(LEVEL_LENGTH, player.x));
-
-            player.vy += player.gravity;
-            player.y += player.vy;
-            if (player.y + player.height >= groundY) {
-                player.y = groundY - player.height;
-                player.vy = 0;
-                player.onGround = true;
-            }
-
-            const targetCam = player.x - canvas.width * 0.35;
-            cameraX = Math.max(0, Math.min(LEVEL_LENGTH - canvas.width + 200, targetCam));
-
-            const pct = Math.min(100, Math.floor((player.x / LEVEL_LENGTH) * 100));
-            document.getElementById('progress').innerText = pct;
-
-            if (player.x >= LEVEL_LENGTH - 30) {
+            // Проверка финиша
+            if (player.position.x >= LEVEL_END_X - 1) {
                 gameOver = true;
-                isWin = true;
-                createFirework(canvas.width / 2, canvas.height / 2);
+                document.getElementById('win-title').innerText = `С ДНЁМ РОЖДЕНИЯ, ${FRIEND_NAME.toUpperCase()}!`;
+                document.getElementById('win-text').innerText = CONGRATS_TEXT;
+                document.getElementById('win-screen').style.display = 'flex';
             }
 
+            // Пули
             for (let i = bullets.length - 1; i >= 0; i--) {
-                const b = bullets[i];
-                b.x += b.vx;
-                if (Math.abs(b.x - player.x) > canvas.width) bullets.splice(i, 1);
+                bullets[i].position.x += bullets[i].userData.vx;
+                if (Math.abs(bullets[i].position.x - player.position.x) > 20) {
+                    scene.remove(bullets[i]); bullets.splice(i, 1);
+                }
             }
 
+            // Зомби
             for (let zi = zombies.length - 1; zi >= 0; zi--) {
                 const z = zombies[zi];
-                const dirToPlayer = player.x > z.x ? 1 : -1;
-                z.x += dirToPlayer * z.speed;
+                z.position.x += (player.position.x > z.position.x ? 1 : -1) * z.userData.speed;
 
-                if (player.invuln === 0 && Math.abs(player.x - z.x) < 28 && Math.abs(player.y - z.y) < 35) {
-                    player.hp--;
-                    player.invuln = 75;
-                    updateHeartsHUD();
-                    if (player.hp <= 0) {
-                        gameOver = true;
-                        isWin = false;
-                    }
+                if (Math.abs(player.position.x - z.position.x) < 0.55 && player.position.y < 1.3) {
+                    player.position.x = Math.max(0, player.position.x - 3); // Отбрасывает назад при касании
                 }
 
                 for (let bi = bullets.length - 1; bi >= 0; bi--) {
-                    const b = bullets[bi];
-                    if (Math.abs(b.x - z.x) < 25 && Math.abs(b.y - (z.y + 22)) < 26) {
-                        zombies.splice(zi, 1);
-                        bullets.splice(bi, 1);
-                        kills++;
-                        document.getElementById('kills').innerText = kills;
+                    if (Math.abs(bullets[bi].position.x - z.position.x) < 0.5) {
+                        scene.remove(z); zombies.splice(zi, 1);
+                        scene.remove(bullets[bi]); bullets.splice(bi, 1);
+                        kills++; document.getElementById('kills').innerText = kills;
                         break;
                     }
                 }
             }
+
+            camera.position.x += (player.position.x + 2.5 - camera.position.x) * 0.08;
+            camera.lookAt(camera.position.x, 1.8, 0);
+            renderer.render(scene, camera);
         }
-
-        function draw() {
-            const sky = ctx.createLinearGradient(0, 0, 0, groundY);
-            sky.addColorStop(0, '#090a0f');
-            sky.addColorStop(1, '#1b2735');
-            ctx.fillStyle = sky;
-            ctx.fillRect(0, 0, canvas.width, groundY);
-
-            ctx.fillStyle = '#ffeaa7';
-            ctx.beginPath();
-            ctx.arc(canvas.width - 110 - cameraX * 0.03, 95, 36, 0, Math.PI * 2);
-            ctx.fill();
-
-            buildings.forEach(b => {
-                const screenX = b.x - cameraX * 0.6;
-                if (screenX + b.w > -50 && screenX < canvas.width + 50) {
-                    ctx.fillStyle = b.color;
-                    ctx.fillRect(screenX, groundY - b.h, b.w, b.h);
-                    ctx.fillStyle = 'rgba(255, 234, 167, 0.25)';
-                    for (let wx = screenX + 20; wx < screenX + b.w - 30; wx += 35) {
-                        for (let wy = groundY - b.h + 25; wy < groundY - 30; wy += 40) {
-                            ctx.fillRect(wx, wy, 16, 22);
-                        }
-                    }
-                }
-            });
-
-            for (let lx = 200; lx < LEVEL_LENGTH; lx += 380) {
-                const screenX = lx - cameraX;
-                if (screenX > -50 && screenX < canvas.width + 50) {
-                    ctx.fillStyle = '#636e72';
-                    ctx.fillRect(screenX, groundY - 130, 5, 130);
-                    const glow = ctx.createRadialGradient(screenX + 2, groundY - 130, 2, screenX + 2, groundY - 90, 90);
-                    glow.addColorStop(0, 'rgba(255, 234, 167, 0.7)');
-                    glow.addColorStop(1, 'rgba(255, 234, 167, 0)');
-                    ctx.fillStyle = glow;
-                    ctx.beginPath();
-                    ctx.arc(screenX + 2, groundY - 90, 90, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-            }
-
-            ctx.fillStyle = '#2d3436';
-            ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
-            ctx.fillStyle = '#636e72';
-            ctx.fillRect(0, groundY, canvas.width, 6);
-
-            ctx.fillStyle = '#dfe6e9';
-            for (let rx = -(cameraX % 120); rx < canvas.width; rx += 120) {
-                ctx.fillRect(rx, groundY + 35, 60, 6);
-            }
-
-            const finishScreenX = LEVEL_LENGTH - cameraX;
-            if (finishScreenX < canvas.width + 100) {
-                ctx.font = '50px Arial';
-                ctx.textAlign = 'center';
-                ctx.fillText('🎂', finishScreenX, groundY - 25);
-                ctx.fillText('🎈', finishScreenX - 35, groundY - 75);
-                ctx.fillText('🎈', finishScreenX + 35, groundY - 75);
-            }
-
-            if (player.invuln === 0 || Math.floor(player.invuln / 5) % 2 === 0) {
-                const px = player.x - cameraX;
-                ctx.save();
-                ctx.translate(px, player.y + 22);
-                ctx.scale(player.dir, 1);
-                ctx.font = '40px Arial';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText('🏃', 0, 0);
-                ctx.fillStyle = '#dfe6e9';
-                ctx.fillRect(10, -4, 18, 6);
-                ctx.restore();
-            }
-
-            ctx.fillStyle = '#ffeaa7';
-            bullets.forEach(b => {
-                ctx.beginPath();
-                ctx.arc(b.x - cameraX, b.y, 5, 0, Math.PI * 2);
-                ctx.fill();
-            });
-
-            zombies.forEach(z => {
-                const zx = z.x - cameraX;
-                if (zx > -50 && zx < canvas.width + 50) {
-                    const dir = player.x > z.x ? -1 : 1;
-                    ctx.save();
-                    ctx.translate(zx, z.y + 22);
-                    ctx.scale(dir, 1);
-                    ctx.font = '40px Arial';
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText('🧟', 0, 0);
-                    ctx.restore();
-                }
-            });
-
-            particles.forEach(p => {
-                ctx.fillStyle = p.color;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-                ctx.fill();
-            });
-
-            if (gameOver) {
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-                ctx.textAlign = 'center';
-                if (isWin) {
-                    ctx.fillStyle = '#55efc4';
-                    ctx.font = 'bold 34px sans-serif';
-                    ctx.fillText(`🎉 С ДНЁМ РОЖДЕНИЯ, ${FRIEND_NAME.toUpperCase()}! 🎉`, canvas.width / 2, canvas.height / 2 - 65);
-
-                    ctx.fillStyle = '#ffeaa7';
-                    ctx.font = 'bold 24px sans-serif';
-                    ctx.fillText(CONGRATS_LINE_1, canvas.width / 2, canvas.height / 2 - 15);
-
-                    ctx.fillStyle = '#ffffff';
-                    ctx.font = '18px sans-serif';
-                    ctx.fillText(CONGRATS_LINE_2, canvas.width / 2, canvas.height / 2 + 25);
-
-                    ctx.fillStyle = '#74b9ff';
-                    ctx.font = '16px sans-serif';
-                    ctx.fillText(`Побеждено зомби по пути: ${kills}`, canvas.width / 2, canvas.height / 2 + 65);
-                } else {
-                    ctx.fillStyle = '#ff7675';
-                    ctx.font = 'bold 32px sans-serif';
-                    ctx.fillText('🧟 ЗОМБИ НЕ ПУСТИЛИ ТЕБЯ НА ПРАЗДНИК! 🧟', canvas.width / 2, canvas.height / 2 - 20);
-                }
-
-                ctx.fillStyle = '#b2bec3';
-                ctx.font = '16px sans-serif';
-                ctx.fillText('Нажми на экран или Пробел, чтобы пройти улицу снова', canvas.width / 2, canvas.height / 2 + 115);
-            }
-
-            requestAnimationFrame(() => {
-                update();
-                draw();
-            });
-        }
-
-        draw();
+        animate();
     </script>
 </body>
 </html>
